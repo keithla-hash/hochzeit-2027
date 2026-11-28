@@ -126,6 +126,7 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 600; margin: 0; letter-spac
 .calc .est { color: var(--b); } .calc small { color: var(--muted); display: block; }
 .files { display: grid; gap: 8px; }
 .file { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; border: 1px solid var(--line); background: var(--bg); border-radius: 12px; padding: 10px 12px; min-height: 52px; }
+a.file { text-decoration: none; color: var(--ink); }
 .file .fi { font-size: 22px; flex: none; } .file .fn { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 600; font-size: 14px; }
 .file .fs { color: var(--muted); font-size: 12px; font-weight: 400; display: block; }
 .md h4 { font: 600 14px var(--sans); margin: 12px 0 4px; } .md ul { margin: 0; padding-left: 18px; } .md li { margin: 3px 0; font-size: 14px; overflow-wrap: anywhere; } .md p { margin: 6px 0; font-size: 14px; }

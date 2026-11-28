@@ -297,10 +297,19 @@
     if (ul) out.push('</ul>');
     return out.join('');
   }
+  const linkLabel = u => {
+    const host = u.replace(/^https?:\/\/(www\.)?/, '').split('/')[0];
+    if (/youtu/.test(host)) return 'Video (YouTube)';
+    if (/vimeo/.test(host)) return 'Video (Vimeo)';
+    if (/matterport|360|tours\./.test(u)) return '360°-Rundgang';
+    if (/dropbox|drive\.google|docs\.google|wetransfer|we\.tl|box\.com|icloud|onedrive|1drv/.test(u)) return 'Geteilte Dateien (' + host + ')';
+    if (/\.pdf(\?|$)/i.test(u)) return 'PDF auf ' + host;
+    return host;
+  };
   const fsize = n => (n > 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
   function phones(l) {
     const src = (l.kontakt || '') + ' ' + (l.next || '');
-    const m = src.match(/(?:\+49|0)[\d][\d\s/()-]{6,16}\d/g) || [];
+    const m = src.match(/(?:\+49\s?|0)\d[\d\s/()-]{5,16}\d/g) || [];
     return [...new Set(m.map(x => x.trim()))].slice(0, 2);
   }
   function detail(l) {
@@ -344,7 +353,7 @@
             ${l.link ? `<a class="btn" href="${h(l.link)}" target="_blank" rel="noopener noreferrer">Website</a>` : ''}</div></div>`}
         ${hooks.length ? `<div class="box"><h3>Haken</h3><ul class="hooks">${hooks.map(x => `<li>${h(x)}</li>`).join('')}</ul></div>` : ''}
         ${l.files && l.files.length ? `<div class="box"><h3>Dateien <small>${l.files.length}</small></h3><div class="files">${l.files.map((f, i) => `<button class="file" data-file="${i}"><span class="fi">${/pdf/.test(f.m) ? '📄' : /image/.test(f.m) ? '🖼️' : '📎'}</span><span class="fn">${h(f.n)}<span class="fs">${fsize(f.s)}${f.d ? ' · ' + h(f.d) : ''}</span></span><span>›</span></button>`).join('')}</div></div>` : ''}
-        ${l.links && l.links.length ? `<div class="box"><h3>Links aus der Mail</h3><div class="files">${l.links.map(x => `<a class="file" href="${h(x[1])}" target="_blank" rel="noopener noreferrer"><span class="fi">🔗</span><span class="fn">${h(x[0] || x[1])}<span class="fs">${h(x[1].replace(/^https?:\/\//, '').slice(0, 60))}</span></span></a>`).join('')}</div></div>` : ''}
+        ${l.links && l.links.length ? `<div class="box"><h3>Links aus der Mail</h3><div class="files">${l.links.map(x => `<a class="file" href="${h(x[1])}" target="_blank" rel="noopener noreferrer"><span class="fi">🔗</span><span class="fn">${h(x[0] || linkLabel(x[1]))}<span class="fs">${h(x[1].replace(/^https?:\/\/(www\.)?/, '').slice(0, 60))}</span></span></a>`).join('')}</div></div>` : ''}
         ${l.rechnung ? `<div class="box"><h3>So setzt sich der Preis zusammen</h3><table class="calc">${l.rechnung.map(r => `<tr class="${/geschätzt/.test(r[0]) ? 'est' : ''}"><td>${h(r[0])}${r[2] ? `<small>${h(r[2])}</small>` : ''}</td><td>${eur(r[1])}</td></tr>`).join('')}
           <tr class="sum"><td>Vergleichspreis</td><td>${eur(l.price)}</td></tr></table>${l.rechnungNote ? `<div class="note" style="margin-top:8px">${h(l.rechnungNote)}</div>` : ''}</div>` : ''}
         ${kv.length ? `<div class="box"><h3>Eckdaten</h3><dl class="kv">${kv.map(r => `<dt>${h(r[0])}</dt><dd>${h(r[1])}</dd>`).join('')}</dl></div>` : ''}
