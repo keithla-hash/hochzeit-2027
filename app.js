@@ -139,7 +139,7 @@
     const q = S.q.trim().toLowerCase();
     let L = S.data.locs.filter(l => {
       const ck = catKey(l);
-      if (S.cat === 'alle' ? ck === 'X' : ck !== S.cat) return false;
+      if (!q && (S.cat === 'alle' ? ck === 'X' : ck !== S.cat)) return false; // die Suche geht über alle Einstufungen
       if (!S.showOut && isOut(l.id)) return false;
       if (S.sat && !l.dates.includes(S.sat)) return false;
       if (S.bl && l.bl !== S.bl) return false;
@@ -342,7 +342,7 @@
           ${l.terminhinweis ? `<div class="note" style="margin-top:8px">${h(l.terminhinweis)}</div>` : ''}</div>`}
         <div class="box"><h3>Letzte Nachricht ${last ? `<small>${h(last.date)}</small>` : ''}</h3>
           ${last ? `<div class="note" style="margin-bottom:6px">von ${h(last.name || last.from)}${last.subj ? ' · ' + h(last.subj) : ''}</div><div class="msg clamp" id="lastmsg">${h(last.text)}</div><button class="linkbtn" data-act="more">Ganze Nachricht zeigen</button>`
-    : `<div class="note">Der Wortlaut liegt nicht vor. Unten steht die Zusammenfassung${l.eingang ? ' der Antwort vom ' + h(l.eingang) : ''}.</div>`}
+    : `<div class="note">${l.offen ? h(l.offen) : 'Der Wortlaut liegt nicht vor. Unten steht die Zusammenfassung' + (l.eingang ? ' der Antwort vom ' + h(l.eingang) : '') + '.'}</div>`}
           ${msgs.length > 1 ? `<details style="margin-top:8px"><summary class="note">Frühere Nachrichten (${msgs.length - 1})</summary>${msgs.slice(0, -1).reverse().map(m => `<div class="note" style="margin:10px 0 4px">${h(m.date)} · ${h(m.name || m.from)}</div><div class="msg">${h(m.text)}</div>`).join('')}</details>` : ''}
         </div>
         ${ck === 'X' ? '' : `<div class="box"><h3>Nächster Schritt <small>${h(l.aktion && l.aktion !== '–' ? l.aktion : '')}</small></h3>
@@ -358,7 +358,7 @@
           <tr class="sum"><td>Vergleichspreis</td><td>${eur(l.price)}</td></tr></table>${l.rechnungNote ? `<div class="note" style="margin-top:8px">${h(l.rechnungNote)}</div>` : ''}</div>` : ''}
         ${kv.length ? `<div class="box"><h3>Eckdaten</h3><dl class="kv">${kv.map(r => `<dt>${h(r[0])}</dt><dd>${h(r[1])}</dd>`).join('')}</dl></div>` : ''}
         ${l.fragen ? `<div class="box"><h3>Offene Fragen</h3><div style="font-size:14px">${h(l.fragen)}</div></div>` : ''}
-        ${l.auszug ? `<div class="box"><h3>Zusammenfassung der Antwort</h3><div class="md">${md(l.auszug)}</div>${l.anhNicht ? `<div class="note" style="margin-top:8px">Nicht gelesen: ${h(l.anhNicht)}</div>` : ''}</div>` : ''}
+        ${l.auszug ? `<div class="box"><h3>${h(l.auszugTitel || 'Zusammenfassung der Antwort')}</h3><div class="md">${md(l.auszug)}</div>${l.anhNicht ? `<div class="note" style="margin-top:8px">Nicht gelesen: ${h(l.anhNicht)}</div>` : ''}</div>` : ''}
         <div class="box rate"><h3>Eure Bewertung</h3>
           <div><label>Deine Stil-Note (5 = genau unser Stil)</label><div class="stars">${[1, 2, 3, 4, 5].map(n => `<button class="star ${note === n ? 'on' : ''}" data-note="${n}" aria-pressed="${note === n}">${n}</button>`).join('')}</div></div>
           <div><label for="txt">Dein Kommentar</label><textarea id="txt" placeholder="Was gefällt, was stört?">${h(val(l.id, S.me, 'txt') || '')}</textarea></div>
