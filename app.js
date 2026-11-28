@@ -18,7 +18,7 @@
   const CATORD = { A: 0, B: 1, C: 2, k: 3, X: 4 };
 
   const S = { data: null, key: null, me: LS.get('hz_me', null), tab: 'alle', q: '', cat: 'A', sort: 'std', sat: '', bl: '', showOut: false,
-    cmp: 'beide', st: LS.get('hz_state', {}), dirty: LS.get('hz_dirty', {}), sync: 'aus', open: null, viewer: null };
+    cmp: 'beide', map: Object.assign({ route: 'm', max: 30, cats: ['A', 'B', 'k'] }, LS.get('hz_map', {})), focus: null, st: LS.get('hz_state', {}), dirty: LS.get('hz_dirty', {}), sync: 'aus', open: null, viewer: null };
 
   // ------------------------------------------------------------------ Krypto
   const b64u = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
@@ -87,6 +87,10 @@
   }
   const fav = (id, u) => !!val(id, u, 'fav');
   const isOut = id => S.data.users.some(u => val(id, u, 'out'));
+  const vis = (id, u) => !!val(id, u, 'vis');
+  const anyVis = id => S.data.users.some(u => vis(id, u));
+  const route = () => (S.data.routen || []).find(r => r.id === S.map.route) || null;
+  const dur = m => (m >= 60 ? Math.floor(m / 60) + ' Std.' + (m % 60 ? ' ' + (m % 60) + ' Min.' : '') : m + ' Min.');
 
   // ------------------------------------------------------------------ Abgleich
   let pushT = null, pollT = null, busy = false;
@@ -254,6 +258,125 @@
       <div class="sect"><p>Grün markiert: günstigster Vergleichspreis und die meisten freien Samstage. Preise mit geschätztem Essen oder Getränken sind nur grob vergleichbar.</p></div>`;
   }
 
+  // ------------------------------------------------------------------ Karte
+  const MCOL = { A: '#2f7d55', B: '#c98a00', C: '#b0502c', k: '#6c756f' };
+  const onMap = l => l.geo && catKey(l) !== 'X';
+  const nearBy = (l, r) => { const d = r && r.det[l.id]; return !!d && (!S.map.max || d[0] <= S.map.max); };
+  const shown = l => onMap(l) && (anyVis(l.id) || (!isOut(l.id) && S.map.cats.includes(catKey(l))));
+  function mrow(l, r) {
+    const d = r && r.det[l.id], mine = vis(l.id, S.me), p = partner(), pv = p && vis(l.id, p);
+    return `<div class="mrow ${mine || pv ? 'on' : ''}">
+      <button class="mtap" data-open="${h(l.id)}"><b>${h(l.name)}</b><span>${h(l.ort.replace(/\s*\(.*\)$/, ''))} · ${h(l.cat)}${l.price != null ? ' · ' + eur(l.price) : ''}${pv ? ' · ✓ ' + h(p) : ''}</span></button>
+      <div class="mdet">${d ? `<b>+${dur(d[0])}</b><span>+${d[1]} km · nach ${d[2]} km</span>` : ''}</div>
+      <button class="visbtn ${mine ? 'on' : ''}" data-vis="${h(l.id)}" aria-pressed="${mine}" aria-label="${h(l.name)} zum Ansehen markieren">${mine ? '✓' : '＋'}</button></div>`;
+  }
+  function viewKarte() {
+    const R = S.data.routen || [], r = route();
+    const head = `<header class="top"><div class="toprow"><h1>Karte</h1><span class="sub">${syncLabel()}</span></div>
+      <div class="chips">${R.map(x => `<button class="chip ${r === x ? 'on' : ''}" data-route="${h(x.id)}">${h(x.name)}</button>`).join('')}<button class="chip ${r ? '' : 'on'}" data-route="">Ohne Route</button></div>
+      <div class="chips" style="padding-top:4px">${r ? `<select class="chip" id="mmax" aria-label="Höchster Umweg">${[15, 30, 45, 60, 90, 0].map(n => `<option value="${n}" ${S.map.max === n ? 'selected' : ''}>${n ? 'Umweg bis ' + n + ' Min.' : 'Umweg egal'}</option>`).join('')}</select>` : ''}
+        ${CATS.filter(c => c[0] !== 'X').map(c => `<button class="chip ${S.map.cats.includes(c[0]) ? 'on' : ''}" data-mcat="${c[0]}"><span class="dot" style="background:${MCOL[c[0]]}"></span>${c[1]}</button>`).join('')}</div></header>`;
+    if (!S.data.locs.some(onMap)) return head + '<div class="empty">Für die Karte fehlen noch die Koordinaten.</div>';
+    const by = (a, b) => (r ? (r.det[a.id] || [0, 0, 1e9])[2] - (r.det[b.id] || [0, 0, 1e9])[2] : a.name.localeCompare(b.name, 'de'));
+    const marked = S.data.locs.filter(l => onMap(l) && anyVis(l.id)).sort(by);
+    const near = r ? S.data.locs.filter(l => shown(l) && nearBy(l, r)).sort(by) : [];
+    const sum = r ? marked.reduce((n, l) => n + ((r.det[l.id] || [0])[0]), 0) : 0;
+    return head + `<div class="mapslot" id="mapslot"></div>
+      <div class="sect"><p>${r ? `<b>${h(r.name)}:</b> ${r.km} km, ${dur(r.min)} reine Fahrzeit. ${near.length} ${near.length === 1 ? 'Location liegt' : 'Locations liegen'} ${S.map.max ? 'höchstens ' + S.map.max + ' Min. vom Weg ab' : 'in der Auswahl'}.` : 'Wähle oben eine Route, dann zeigt die Karte, welche Locations am Weg liegen.'}
+        Blasse Punkte liegen weiter ab, Punkte mit rotem Rand sind zum Ansehen markiert.</p></div>
+      <div class="sect"><h2>Zum Ansehen markiert <small>${marked.length}</small></h2>${marked.length ? '' : '<p>Tippe in der Liste oder auf der Karte auf ＋, dann steht die Location hier. Ihr seht beide dieselbe Liste.</p>'}</div>
+      ${marked.length ? `<div class="mlist">${marked.map(l => mrow(l, r)).join('')}</div>
+        ${r && marked.length > 1 ? `<div class="sect"><p>Zusammen grob +${dur(sum)} Umweg (einzeln gerechnet, ohne Aufenthalt). Liegen zwei Stopps nah beieinander, ist es weniger.</p></div>` : ''}` : ''}
+      ${r ? `<div class="sect"><h2>Am Weg <small>${near.length}</small></h2><p>Sortiert nach Kilometern ab ${h(r.von.split(',')[0])}. Umweg heißt: zusätzliche Fahrzeit und Strecke gegenüber der direkten Fahrt.</p></div>
+        <div class="mlist">${near.map(l => mrow(l, r)).join('') || '<div class="empty">Keine Location mit so wenig Umweg. Stell oben einen größeren Umweg ein.</div>'}</div>` : ''}`;
+  }
+  let leaf = null;
+  function loadLeaflet() {
+    if (leaf) return leaf;
+    const base = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.';
+    leaf = Promise.all([
+      new Promise((res, rej) => { const c = document.createElement('link'); c.rel = 'stylesheet'; c.href = base + 'css'; c.onload = res; c.onerror = rej; document.head.appendChild(c); }),
+      new Promise((res, rej) => { const s = document.createElement('script'); s.src = base + 'js'; s.onload = res; s.onerror = rej; document.head.appendChild(s); }),
+    ]).then(() => window.L, e => { leaf = null; throw e; });
+    return leaf;
+  }
+  function decodePoly(str) {
+    const out = []; let i = 0, lat = 0, lon = 0;
+    const next = () => { let r = 0, s = 0, b; do { b = str.charCodeAt(i++) - 63; r |= (b & 31) << s; s += 5; } while (b >= 32); return r & 1 ? ~(r >> 1) : r >> 1; };
+    while (i < str.length) { lat += next(); lon += next(); out.push([lat / 1e5, lon / 1e5]); }
+    return out;
+  }
+  const M = { el: null, map: null, mk: {}, rid: null, rl: null, busy: false };
+  function popup(l) {
+    const r = route(), d = r && r.det[l.id], mine = vis(l.id, S.me), p = partner();
+    return `<div class="mpop"><b>${h(l.name)}</b><div class="note">${h(l.ort)}${l.geo[2] ? '' : ' · Lage nur auf den Ort genau'}</div>
+      <div class="meta"><span class="tag ${catCls(l)}">${h(l.cat)}</span>${l.price != null ? `<span class="tag">${eur(l.price)}</span>` : ''}${p && vis(l.id, p) ? `<span class="tag">✓ ${h(p)}</span>` : ''}</div>
+      ${d ? `<div class="mpd"><b>+${dur(d[0])}</b> und +${d[1]} km Umweg<br>nach ${d[2]} km Fahrt ab ${h(r.von.split(',')[0])}</div>` : ''}
+      <div class="mpa"><button class="btn small ${mine ? 'primary' : ''}" data-vis="${h(l.id)}">${mine ? '✓ Wird angesehen' : 'Ansehen'}</button><button class="btn small" data-open="${h(l.id)}">Details</button></div></div>`;
+  }
+  function updateMap() {
+    if (!M.map) return;
+    const L = window.L, r = route();
+    if (M.rid !== (r ? r.id : '')) {
+      if (M.rl) M.rl.remove();
+      M.rl = null; M.rid = r ? r.id : '';
+      if (r) {
+        const pts = decodePoly(r.poly);
+        M.rl = L.featureGroup([
+          L.polyline(pts, { color: '#ffffff', weight: 7, opacity: 0.9, interactive: false }),
+          L.polyline(pts, { color: '#1f6feb', weight: 4, opacity: 0.95, interactive: false }),
+          L.circleMarker(r.a, { radius: 6, color: '#1f6feb', weight: 3, fillColor: '#fff', fillOpacity: 1, interactive: false }),
+          L.circleMarker(r.b, { radius: 6, color: '#1f6feb', weight: 3, fillColor: '#1f6feb', fillOpacity: 1, interactive: false }),
+        ]).addTo(M.map);
+        M.map.fitBounds(M.rl.getBounds(), { padding: [24, 24] });
+      } else {
+        const all = Object.values(M.mk).map(m => m.getLatLng());
+        if (all.length) M.map.fitBounds(L.latLngBounds(all), { padding: [24, 24] });
+      }
+    }
+    const front = [];
+    for (const l of S.data.locs) {
+      const m = M.mk[l.id];
+      if (!m) continue;
+      if (!shown(l)) { M.grp.removeLayer(m); continue; }
+      const v = anyVis(l.id), near = !r || nearBy(l, r);
+      m.setStyle({ radius: v ? 10 : near ? 8 : 4, color: v ? '#e0452b' : '#ffffff', weight: v ? 4 : near ? 2 : 1, fillColor: MCOL[catKey(l)], fillOpacity: v || near ? 1 : 0.45, opacity: v || near ? 1 : 0.45 });
+      if (!M.grp.hasLayer(m)) M.grp.addLayer(m);
+      if (v) front.push(m); else if (near) front.unshift(m);
+    }
+    front.forEach(m => m.bringToFront());
+    if (M.map._popup && M.map._popup.isOpen()) M.map._popup.update();
+    if (S.focus && M.mk[S.focus]) { const m = M.mk[S.focus]; S.focus = null; M.map.setView(m.getLatLng(), Math.max(M.map.getZoom(), 10)); if (M.grp.hasLayer(m)) m.openPopup(); }
+  }
+  async function mountMap() {
+    const slot = $('#mapslot');
+    if (!slot) return;
+    if (M.el) { slot.appendChild(M.el); M.map.invalidateSize(); updateMap(); return; }
+    slot.innerHTML = '<div class="mapmsg">Karte lädt …</div>';
+    if (M.busy) return;
+    M.busy = true;
+    let L;
+    try { L = await loadLeaflet(); } catch (e) { M.busy = false; const s = $('#mapslot'); if (s) s.innerHTML = '<div class="mapmsg">Die Karte konnte nicht geladen werden. Besteht eine Internetverbindung?</div>'; return; }
+    M.busy = false;
+    const s2 = $('#mapslot');
+    if (!s2 || M.el) return;
+    s2.innerHTML = '';
+    M.el = document.createElement('div'); M.el.className = 'map';
+    s2.appendChild(M.el);
+    M.map = L.map(M.el, { zoomSnap: 0.5 }).setView([50.6, 11.2], 6);
+    M.map.attributionControl.setPrefix(false);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, referrerPolicy: 'origin',
+      attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>, Fahrzeiten: OSRM' }).addTo(M.map);
+    M.grp = L.layerGroup().addTo(M.map);
+    const rend = L.canvas({ tolerance: 10, padding: 0.5 });
+    for (const l of S.data.locs) {
+      if (!onMap(l)) continue;
+      M.mk[l.id] = L.circleMarker([l.geo[0], l.geo[1]], { renderer: rend, radius: 7 }).bindPopup(() => popup(l), { maxWidth: 270, minWidth: 210, autoPanPadding: [16, 16] });
+    }
+    M.rid = null;
+    updateMap();
+  }
+
   // ------------------------------------------------------------------ Mehr
   function syncLabel() {
     if (!S.data.sync) return '<span class="syncdot"></span>nur auf diesem Gerät';
@@ -323,7 +446,7 @@
       ['Essen und Getränke', l.catering], ['Feiern bis', l.feiernBis], ['Trauung', l.trauungTxt], ['Betten', l.bettenTxt], ['Nebenkosten', l.nebenkosten],
       ['Typ', l.typ], ['Bundesland', l.bl]].filter(r => r[1] && r[1] !== '–');
     const hooks = (l.haken || '').split(';').map(x => x.trim()).filter(Boolean);
-    const pv = p ? { fav: fav(l.id, p), note: val(l.id, p, 'note'), txt: val(l.id, p, 'txt'), out: val(l.id, p, 'out') } : null;
+    const pv = p ? { fav: fav(l.id, p), note: val(l.id, p, 'note'), txt: val(l.id, p, 'txt'), out: val(l.id, p, 'out'), vis: vis(l.id, p) } : null;
     return `<div class="sheetin">
       <div class="dhead"><button class="iconbtn" data-close aria-label="Zurück">‹</button><div class="t">${h(l.name)}</div>
         ${l.link ? `<a class="btn small" href="${h(l.link)}" target="_blank" rel="noopener noreferrer">Website</a>` : ''}</div>
@@ -351,6 +474,10 @@
           <div class="actions">${tel.map(t => `<a class="btn" href="tel:${h(t.replace(/[^\d+]/g, ''))}">Anrufen</a>`).slice(0, 1).join('')}
             ${mails.slice(0, 1).map(m => `<a class="btn" href="mailto:${h(m)}">Mail</a>`).join('')}
             ${l.link ? `<a class="btn" href="${h(l.link)}" target="_blank" rel="noopener noreferrer">Website</a>` : ''}</div></div>`}
+        ${ck !== 'X' && l.geo ? `<div class="box"><h3>Lage und Umweg <small>${l.geo[2] ? '' : 'nur auf den Ort genau'}</small></h3>
+          <dl class="kv">${(S.data.routen || []).filter(r => r.det[l.id]).map(r => `<dt>${h(r.name)}</dt><dd>+${dur(r.det[l.id][0])} und +${r.det[l.id][1]} km Umweg, nach ${r.det[l.id][2]} km Fahrt</dd>`).join('')}</dl>
+          ${pv && pv.vis ? `<div class="note" style="margin-top:8px">${h(p)} möchte diese Location ansehen.</div>` : ''}
+          <div class="actions"><button class="btn ${vis(l.id, S.me) ? 'primary' : ''}" data-vis="${h(l.id)}">${vis(l.id, S.me) ? '✓ Zum Ansehen markiert' : 'Zum Ansehen markieren'}</button><button class="btn" data-focus="${h(l.id)}">Auf der Karte</button></div></div>` : ''}
         ${hooks.length ? `<div class="box"><h3>Haken</h3><ul class="hooks">${hooks.map(x => `<li>${h(x)}</li>`).join('')}</ul></div>` : ''}
         ${l.files && l.files.length ? `<div class="box"><h3>Dateien <small>${l.files.length}</small></h3><div class="files">${l.files.map((f, i) => `<button class="file" data-file="${i}"><span class="fi">${/pdf/.test(f.m) ? '📄' : /image/.test(f.m) ? '🖼️' : '📎'}</span><span class="fn">${h(f.n)}<span class="fs">${fsize(f.s)}${f.d ? ' · ' + h(f.d) : ''}</span></span><span>›</span></button>`).join('')}</div></div>` : ''}
         ${l.links && l.links.length ? `<div class="box"><h3>Links aus der Mail</h3><div class="files">${l.links.map(x => `<a class="file" href="${h(x[1])}" target="_blank" rel="noopener noreferrer"><span class="fi">🔗</span><span class="fn">${h(x[0] || linkLabel(x[1]))}<span class="fs">${h(x[1].replace(/^https?:\/\/(www\.)?/, '').slice(0, 60))}</span></span></a>`).join('')}</div></div>` : ''}
@@ -444,11 +571,12 @@
   let sheet = null;
   function render() {
     const fav2 = S.data.locs.filter(l => catKey(l) !== 'X' && (fav(l.id, S.me) || (partner() && fav(l.id, partner())))).length;
-    const view = { alle: viewAlle, auswahl: viewAuswahl, vergleich: viewVergleich, mehr: viewMehr }[S.tab]();
+    const view = { alle: viewAlle, auswahl: viewAuswahl, vergleich: viewVergleich, karte: viewKarte, mehr: viewMehr }[S.tab]();
     const y = window.scrollY, foc = document.activeElement && document.activeElement.id, sel = foc === 'q' ? document.activeElement.selectionStart : null;
     app.innerHTML = `<div class="shell">${view}</div>
-      <nav class="nav"><div class="navin">${[['alle', '☰', 'Alle'], ['auswahl', '♥', 'Auswahl'], ['vergleich', '⇄', 'Vergleich'], ['mehr', '⋯', 'Mehr']].map(t => `<button class="${S.tab === t[0] ? 'on' : ''}" data-tab="${t[0]}"><span class="ic">${t[1]}</span><span>${t[2]}${t[0] === 'auswahl' && fav2 ? `<span class="badge">${fav2}</span>` : ''}</span></button>`).join('')}</div></nav>`;
+      <nav class="nav"><div class="navin">${[['alle', '☰', 'Alle'], ['auswahl', '♥', 'Auswahl'], ['vergleich', '⇄', 'Vergleich'], ['karte', '◎', 'Karte'], ['mehr', '⋯', 'Mehr']].map(t => `<button class="${S.tab === t[0] ? 'on' : ''}" data-tab="${t[0]}"><span class="ic">${t[1]}</span><span>${t[2]}${t[0] === 'auswahl' && fav2 ? `<span class="badge">${fav2}</span>` : ''}</span></button>`).join('')}</div></nav>`;
     window.scrollTo(0, y);
+    if (S.tab === 'karte') mountMap();
     if (foc === 'q') { const q = $('#q'); q.focus(); try { q.setSelectionRange(sel, sel); } catch (e) { /* egal */ } }
   }
   function renderSheet(keep) {
@@ -483,6 +611,10 @@
       let b;
       if ((b = t.closest('[data-vclose]'))) { history.back(); return; }
       if ((b = t.closest('[data-fav]'))) { const id = b.dataset.fav; const on = !fav(id, S.me); setVal(id, 'fav', on); render(); if (S.open) renderSheet(true); toast(on ? 'In der engeren Auswahl' : 'Aus der Auswahl entfernt'); return; }
+      if ((b = t.closest('[data-vis]'))) { const id = b.dataset.vis; const on = !vis(id, S.me); setVal(id, 'vis', on); render(); if (S.open) renderSheet(true); toast(on ? 'Zum Ansehen markiert' : 'Markierung entfernt'); return; }
+      if ((b = t.closest('[data-focus]'))) { S.focus = b.dataset.focus; S.tab = 'karte'; window.scrollTo(0, 0); if (S.open) history.back(); else render(); return; }
+      if ((b = t.closest('[data-route]'))) { S.map.route = b.dataset.route; LS.set('hz_map', S.map); render(); return; }
+      if ((b = t.closest('[data-mcat]'))) { const c = b.dataset.mcat; S.map.cats = S.map.cats.includes(c) ? S.map.cats.filter(x => x !== c) : S.map.cats.concat(c); LS.set('hz_map', S.map); render(); return; }
       if ((b = t.closest('[data-file]'))) { openFile(S.byId[S.open], Number(b.dataset.file)); return; }
       if ((b = t.closest('[data-close]'))) { history.back(); return; }
       if ((b = t.closest('[data-note]'))) { const n = Number(b.dataset.note); setVal(S.open, 'note', val(S.open, S.me, 'note') === n ? 0 : n); render(); renderSheet(true); return; }
@@ -508,6 +640,7 @@
       if (id === 'sort') { S.sort = ev.target.value; render(); }
       if (id === 'sat') { S.sat = ev.target.value; render(); }
       if (id === 'bl') { S.bl = ev.target.value; render(); }
+      if (id === 'mmax') { S.map.max = Number(ev.target.value); LS.set('hz_map', S.map); render(); }
       if (id === 'txt' && S.open) { setVal(S.open, 'txt', ev.target.value.trim().slice(0, 1500)); }
     });
     window.addEventListener('popstate', () => {

@@ -88,7 +88,7 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 600; margin: 0; letter-spac
 
 /* Bottom nav */
 .nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; background: color-mix(in srgb, var(--card) 94%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-top: 1px solid var(--line); padding-bottom: var(--safe-b); }
-.navin { max-width: 760px; margin: 0 auto; display: grid; grid-template-columns: repeat(4, 1fr); }
+.navin { max-width: 760px; margin: 0 auto; display: grid; grid-template-columns: repeat(5, 1fr); }
 .nav button { border: 0; background: none; padding: 8px 4px 10px; min-height: 58px; color: var(--muted); font-size: 12px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .nav button .ic { font-size: 20px; line-height: 1.2; }
 .nav button.on { color: var(--accent); font-weight: 600; }
@@ -172,3 +172,34 @@ table.cmp { border-collapse: separate; border-spacing: 0; font-size: 14px; backg
 .syncdot.ok { background: var(--a); } .syncdot.err { background: var(--heart); }
 .settings { display: grid; gap: 10px; }
 @media (min-width: 700px) { .list { grid-template-columns: 1fr 1fr; } .hero { grid-template-columns: repeat(4, 1fr); } }
+
+/* Karte */
+.mapslot { margin: 8px 16px 0; height: 52vh; height: 52dvh; min-height: 300px; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: var(--card); position: relative; z-index: 0; isolation: isolate; }
+.map { position: absolute; inset: 0; }
+.mapmsg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 20px; color: var(--muted); font-size: 14px; }
+.mapslot .leaflet-container { font: inherit; background: var(--card); }
+.mapslot .leaflet-popup-content-wrapper, .mapslot .leaflet-popup-tip { background: var(--card); color: var(--ink); }
+.mapslot .leaflet-popup-content-wrapper { border-radius: 14px; }
+.mapslot .leaflet-popup-content { margin: 12px 14px; font-size: 14px; line-height: 1.4; }
+.mapslot .leaflet-container a.leaflet-popup-close-button { color: var(--muted); width: 32px; height: 32px; font-size: 22px; line-height: 30px; }
+.mpop > b { font-family: var(--serif); font-size: 17px; display: block; padding-right: 18px; overflow-wrap: anywhere; }
+.mpop .meta { margin-top: 6px; }
+.mpd { margin-top: 8px; font-size: 13px; color: var(--muted); } .mpd b { color: var(--ink); font-size: 15px; }
+.mpa { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-top: 10px; }
+.mlist { padding: 8px 16px 6px; display: grid; gap: 8px; }
+.mrow { display: grid; grid-template-columns: 1fr auto 44px; gap: 10px; align-items: center; border: 1px solid var(--line); background: var(--card); border-radius: 14px; padding: 8px 8px 8px 12px; }
+.mrow.on { border-color: var(--accent); background: var(--accent-soft); }
+.mtap { border: 0; background: none; text-align: left; padding: 4px 0; min-width: 0; min-height: 44px; }
+.mtap b { display: block; font-family: var(--serif); font-size: 16px; line-height: 1.25; overflow-wrap: anywhere; }
+.mtap span { color: var(--muted); font-size: 12px; display: block; }
+.mdet { text-align: right; white-space: nowrap; font-size: 12px; color: var(--muted); }
+.mdet b { display: block; font-size: 14px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.visbtn { width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); font-weight: 700; font-size: 18px; line-height: 1; }
+.visbtn.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.chip .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; border: 1px solid rgba(255, 255, 255, .7); }
+@media (prefers-color-scheme: dark) {
+  .mapslot .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) saturate(.35) brightness(1.05) contrast(.9); }
+  .mapslot .leaflet-control-attribution, .mapslot .leaflet-bar a { background: var(--card) !important; color: var(--ink) !important; }
+  .mapslot .leaflet-control-attribution a { color: var(--accent) !important; }
+}
+.mapslot .leaflet-control-attribution { font-size: 11px; }
