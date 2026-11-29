@@ -18,7 +18,7 @@
   const CATORD = { A: 0, B: 1, C: 2, k: 3, X: 4 };
 
   const S = { data: null, key: null, me: LS.get('hz_me', null), tab: 'alle', q: '', cat: 'A', sort: 'std', sat: '', bl: '', showOut: false,
-    cmp: 'beide', map: Object.assign({ route: 'm', max: 30, cats: ['A', 'B', 'k'] }, LS.get('hz_map', {})), focus: null, st: LS.get('hz_state', {}), dirty: LS.get('hz_dirty', {}), sync: 'aus', open: null, viewer: null };
+    cmp: 'beide', sel: LS.get('hz_sel', 'fav'), map: Object.assign({ route: 'm', max: 30, cats: ['A', 'B', 'k'] }, LS.get('hz_map', {})), focus: null, st: LS.get('hz_state', {}), dirty: LS.get('hz_dirty', {}), sync: 'aus', open: null, viewer: null };
 
   // ------------------------------------------------------------------ Krypto
   const b64u = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
@@ -86,7 +86,18 @@
     push();
   }
   const fav = (id, u) => !!val(id, u, 'fav');
-  const isOut = id => S.data.users.some(u => val(id, u, 'out'));
+  // Stufen einer Location gelten für beide: es zählt der zuletzt gesetzte Wert, sonst die Vorgabe aus den Daten.
+  const STUFEN = [['an', 'Angeschrieben'], ['ag', 'Angeschaut'], ['be', 'Besichtigt'], ['kreis', 'Engerer Kreis'], ['raus', 'Entfernt']];
+  const SNAME = Object.fromEntries(STUFEN);
+  function stufe(id) {
+    let best = null;
+    for (const u of S.data.users) { const e = S.st[sk(id, u, 'stufe')]; if (e && (!best || e.t > best.t)) best = e; }
+    if (best) return SNAME[best.v] ? best.v : '';
+    const l = S.byId[id];
+    return (l && l.besuch && l.besuch.stufe) || '';
+  }
+  const anyFav = id => S.data.users.some(u => fav(id, u));
+  const isOut = id => S.data.users.some(u => val(id, u, 'out')) || stufe(id) === 'raus';
   const vis = (id, u) => !!val(id, u, 'vis');
   const anyVis = id => S.data.users.some(u => vis(id, u));
   const route = () => (S.data.routen || []).find(r => r.id === S.map.route) || null;
@@ -161,9 +172,13 @@
     }[S.sort];
     return L.sort(cmp);
   }
-  function card(l) {
-    const ck = catKey(l), me = fav(l.id, S.me), pa = partner() && fav(l.id, partner());
+  const NEXT = { '': [['an', 'Angeschrieben →']], an: [['ag', 'Angeschaut →']], ag: [['be', 'Besichtigt →']], be: [['kreis', '★ Engerer Kreis'], ['raus', 'Entfernen']],
+    kreis: [['be', 'Aus dem Kreis nehmen'], ['raus', 'Entfernen']], raus: [['be', 'Zurückholen']] };
+  const cardS = l => card(l, true);
+  function card(l, bar) {
+    const ck = catKey(l), me = fav(l.id, S.me), pa = partner() && fav(l.id, partner()), st = stufe(l.id);
     const tags = [`<span class="tag ${catCls(l)}">${h(l.cat)}</span>`];
+    if (st) tags.push(`<span class="tag st">${h(SNAME[st])}</span>`);
     if (ck !== 'X') {
       tags.push(`<span class="tag">${l.dates.length ? l.dates.length + (l.dates.length === 1 ? ' Samstag' : ' Samstage') + ' frei' : 'Termine offen'}</span>`);
       if (l.ende && l.ende !== 'unklar') tags.push(`<span class="tag">${h(endTag(l))}</span>`);
@@ -180,6 +195,7 @@
       <div class="meta">${tags.join('')}</div>
       <div class="cardfoot"><div class="hook">${h(ck === 'X' ? l.status : (l.haken || l.typ || ''))}</div>
         <div class="hearts">${pa ? `<span class="pheart">♥ ${h(partner())}</span>` : ''}<button class="heart ${me ? 'on' : ''}" data-fav="${h(l.id)}" aria-label="Favorit" aria-pressed="${me}">${me ? '♥' : '♡'}</button></div></div>
+      ${bar === true ? `<div class="stbar">${NEXT[st].map(n => `<button class="btn small" data-stufe="${n[0]}" data-id="${h(l.id)}">${h(n[1])}</button>`).join('')}</div>` : ''}
     </article>`;
   }
   function viewAlle() {
@@ -201,21 +217,36 @@
   }
 
   // ------------------------------------------------------------------ Auswahl
+  const SEL = [['fav', 'Favoriten']].concat(STUFEN);
+  const SELTXT = { an: 'Besichtigung angefragt, Antwort oder Termin steht noch aus.', ag: 'Die Stufe nach „Angeschrieben“.', be: 'Von hier aus kommt eine Location in den engeren Kreis oder wird entfernt.',
+    kreis: 'Eure Favoriten nach der Besichtigung.', raus: 'Nach der Besichtigung entfernt. In der Liste „Alle“ stehen sie unter „Aussortierte“.' };
   function viewAuswahl() {
     const p = partner();
     const act = S.data.locs.filter(l => catKey(l) !== 'X');
-    const both = act.filter(l => fav(l.id, S.me) && p && fav(l.id, p));
-    const mine = act.filter(l => fav(l.id, S.me) && !(p && fav(l.id, p)));
-    const theirs = act.filter(l => p && fav(l.id, p) && !fav(l.id, S.me));
     const by = (a, b) => (a.price == null ? 1e12 : a.price) - (b.price == null ? 1e12 : b.price);
-    const sec = (t, sub, L) => `<div class="sect"><h2>${h(t)} <small>${L.length}</small></h2>${L.length ? '' : `<p>${h(sub)}</p>`}</div>${L.length ? `<div class="list">${L.sort(by).map(card).join('')}</div>` : ''}`;
-    const total = both.length + mine.length + theirs.length;
-    return `<header class="top"><div class="toprow"><h1>Engere Auswahl</h1><span class="sub">${syncLabel()}</span></div></header>
-      ${total ? '' : '<div class="empty">Noch nichts ausgewählt. Tippe in der Liste auf das Herz, dann landet die Location hier.</div>'}
-      ${total >= 2 ? '<div class="sect"><button class="btn primary block" data-tab="vergleich">Auswahl vergleichen</button></div>' : ''}
+    const lists = { fav: act.filter(l => !stufe(l.id) && anyFav(l.id)) };
+    STUFEN.forEach(s => { lists[s[0]] = act.filter(l => stufe(l.id) === s[0]); });
+    const sel = lists[S.sel] ? S.sel : 'fav';
+    const sec = (t, sub, L) => `<div class="sect"><h2>${h(t)} <small>${L.length}</small></h2>${L.length ? '' : `<p>${h(sub)}</p>`}</div>${L.length ? `<div class="list">${L.sort(by).map(cardS).join('')}</div>` : ''}`;
+    let body;
+    if (sel === 'fav') {
+      const F = lists.fav;
+      const both = F.filter(l => fav(l.id, S.me) && p && fav(l.id, p));
+      const mine = F.filter(l => fav(l.id, S.me) && !(p && fav(l.id, p)));
+      const theirs = F.filter(l => p && fav(l.id, p) && !fav(l.id, S.me));
+      body = `${F.length ? '' : '<div class="empty">Keine Favoriten ohne Stufe. Tippe in der Liste auf das Herz, dann landet die Location hier.</div>'}
+      ${F.length >= 2 ? '<div class="sect"><button class="btn primary block" data-tab="vergleich">Auswahl vergleichen</button></div>' : ''}
       ${sec('Gefällt euch beiden', 'Sobald ihr beide dieselbe Location markiert, steht sie hier.', both)}
       ${sec('Nur ' + S.me, 'Keine weiteren Herzen von dir.', mine)}
       ${p ? sec('Nur ' + p, p + ' hat sonst nichts markiert.', theirs) : ''}`;
+    } else {
+      const L = lists[sel];
+      body = `<div class="sect"><h2>${h(SNAME[sel])} <small>${L.length}</small></h2><p>${h(SELTXT[sel])}</p></div>
+      ${L.length ? `<div class="list">${L.sort(by).map(cardS).join('')}</div>` : '<div class="empty">Noch keine Location in dieser Liste. Die Stufe setzt du mit dem Knopf an der Karte oder in der Location unter „Besichtigung“.</div>'}`;
+    }
+    return `<header class="top"><div class="toprow"><h1>Engere Auswahl</h1><span class="sub">${syncLabel()}</span></div>
+      <div class="chips">${SEL.map(c => `<button class="chip ${sel === c[0] ? 'on' : ''}" data-sel="${c[0]}">${h(c[1])} <span class="n">${lists[c[0]].length}</span></button>`).join('')}</div></header>
+      ${body}`;
   }
 
   // ------------------------------------------------------------------ Vergleich
@@ -252,7 +283,9 @@
       ['Note ' + S.me, l => h(val(l.id, S.me, 'note') || '–')],
     ];
     if (p) rows.push(['Note ' + p, l => h(val(l.id, p, 'note') || '–')]);
+    rows.push(['Stufe', l => h(SNAME[stufe(l.id)] || '–')]);
     rows.push(['Kommentare', l => S.data.users.map(u => (val(l.id, u, 'txt') ? `<b>${h(u)}:</b> ${h(val(l.id, u, 'txt'))}` : '')).filter(Boolean).join('<br>') || '–']);
+    rows.push(['Notizen vor Ort', l => S.data.users.map(u => (val(l.id, u, 'ort') ? `<b>${h(u)}:</b> ${h(val(l.id, u, 'ort'))}` : '')).filter(Boolean).join('<br>') || '–']);
     return head + `<div class="cmpwrap"><table class="cmp"><thead><tr><th></th>${L.map(l => `<th><button data-open="${h(l.id)}">${h(l.name)}</button></th>`).join('')}</tr></thead>
       <tbody>${rows.map(r => `<tr><td>${h(r[0])}</td>${L.map(l => `<td class="${r[2] && r[2](l) ? 'best' : ''}">${r[1](l)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
       <div class="sect"><p>Grün markiert: günstigster Vergleichspreis und die meisten freien Samstage. Preise mit geschätztem Essen oder Getränken sind nur grob vergleichbar.</p></div>`;
@@ -446,13 +479,14 @@
       ['Essen und Getränke', l.catering], ['Feiern bis', l.feiernBis], ['Trauung', l.trauungTxt], ['Betten', l.bettenTxt], ['Nebenkosten', l.nebenkosten],
       ['Typ', l.typ], ['Bundesland', l.bl]].filter(r => r[1] && r[1] !== '–');
     const hooks = (l.haken || '').split(';').map(x => x.trim()).filter(Boolean);
-    const pv = p ? { fav: fav(l.id, p), note: val(l.id, p, 'note'), txt: val(l.id, p, 'txt'), out: val(l.id, p, 'out'), vis: vis(l.id, p) } : null;
+    const pv = p ? { fav: fav(l.id, p), note: val(l.id, p, 'note'), txt: val(l.id, p, 'txt'), out: val(l.id, p, 'out'), vis: vis(l.id, p), ort: val(l.id, p, 'ort') } : null;
+    const st = stufe(l.id), ort = val(l.id, S.me, 'ort') || '', late = ['be', 'kreis', 'raus'].includes(st);
     return `<div class="sheetin">
       <div class="dhead"><button class="iconbtn" data-close aria-label="Zurück">‹</button><div class="t">${h(l.name)}</div>
         ${l.link ? `<a class="btn small" href="${h(l.link)}" target="_blank" rel="noopener noreferrer">Website</a>` : ''}</div>
       <div class="dbody">
         <div class="dtitle"><h2>${h(l.name)}</h2><div class="sub">${h(l.ort)}</div>
-          <div class="meta"><span class="tag ${catCls(l)}">${h(l.cat)}</span>${l.status ? `<span class="tag">${h(l.status)}</span>` : ''}${pv && pv.fav ? `<span class="pheart">♥ ${h(p)}</span>` : ''}</div></div>
+          <div class="meta"><span class="tag ${catCls(l)}">${h(l.cat)}</span>${st ? `<span class="tag st">${h(SNAME[st])}</span>` : ''}${l.status ? `<span class="tag">${h(l.status)}</span>` : ''}${pv && pv.fav ? `<span class="pheart">♥ ${h(p)}</span>` : ''}</div></div>
         ${ck === 'X' ? '' : `<div class="hero">
           <div class="stat"><div class="k">Vergleichspreis</div><div class="v">${eur(l.price)}</div><div class="s">${l.price == null ? 'kein Preis genannt' : eur(l.price / 80) + ' pro Kopf'}</div></div>
           <div class="stat"><div class="k">Feiern bis</div><div class="v">${h(l.ende || 'unklar')}</div><div class="s">${l.sicher && l.sicher !== '–' ? 'Preis-Sicherheit: ' + h(l.sicher) : '&nbsp;'}</div></div>
@@ -460,6 +494,12 @@
           <div class="stat"><div class="k">Getränke</div><div class="v" style="font-size:17px">${h(l.getr || 'offen')}</div></div></div>`}
         ${l.fristen ? `<div class="${l.fristBis ? 'banner' : 'note'}"><b>${l.fristBis ? 'Frist' : 'Fristen'}:</b> ${h(l.fristen)}</div>` : ''}
         ${l.nachfrage ? `<div class="banner">Die Location hat am ${h(l.nachfrage)} nachgefragt und wartet auf eure Antwort.</div>` : ''}
+        ${ck === 'X' ? '' : `<div class="box visit"><h3>Besichtigung <small>${h(SNAME[st] || 'noch keine Stufe')}</small></h3>
+          ${l.besuch && l.besuch.text ? `<div class="banner">${h(l.besuch.text)}</div>` : ''}
+          <div class="stsel">${STUFEN.slice(0, 3).map(x => `<button class="chip ${st === x[0] || (x[0] === 'be' && late) ? 'on' : ''}" data-stufe="${x[0]}">${h(x[1])}</button>`).join('')}</div>
+          ${late ? `<div class="actions"><button class="btn ${st === 'kreis' ? 'primary' : ''}" data-stufe="kreis">${st === 'kreis' ? '★ Im engeren Kreis' : '★ In den engeren Kreis'}</button><button class="btn ${st === 'raus' ? 'primary' : ''}" data-stufe="raus">${st === 'raus' ? 'Entfernt' : 'Entfernen'}</button></div>` : ''}
+          ${st || ort || (pv && pv.ort) ? `<div><label for="ort">Deine Notizen vor Ort</label><textarea id="ort" maxlength="3000" placeholder="Eindruck, Räume, Zusagen, offene Punkte …">${h(ort)}</textarea></div>
+          ${pv && pv.ort ? `<div class="partner"><b>${h(p)}:</b> <span class="pre">${h(pv.ort)}</span></div>` : ''}` : '<div class="note">Mit der ersten Stufe erscheint hier ein Notizfeld für die Besichtigung.</div>'}</div>`}
         ${ck === 'X' ? '' : `<div class="box"><h3>Freie Samstage 2027 <small>${l.dates.length || 'keine genannt'}</small></h3>
           ${l.dates.length ? `<div class="dates">${l.dates.map(d => `<span class="date">${d}</span>`).join('')}</div>` : ''}
           ${l.terminhinweis ? `<div class="note" style="margin-top:8px">${h(l.terminhinweis)}</div>` : ''}</div>`}
@@ -570,7 +610,7 @@
   // ------------------------------------------------------------------ Rendern und Bedienung
   let sheet = null;
   function render() {
-    const fav2 = S.data.locs.filter(l => catKey(l) !== 'X' && (fav(l.id, S.me) || (partner() && fav(l.id, partner())))).length;
+    const fav2 = S.data.locs.filter(l => catKey(l) !== 'X' && stufe(l.id) !== 'raus' && (stufe(l.id) || anyFav(l.id))).length;
     const view = { alle: viewAlle, auswahl: viewAuswahl, vergleich: viewVergleich, karte: viewKarte, mehr: viewMehr }[S.tab]();
     const y = window.scrollY, foc = document.activeElement && document.activeElement.id, sel = foc === 'q' ? document.activeElement.selectionStart : null;
     app.innerHTML = `<div class="shell">${view}</div>
@@ -612,6 +652,12 @@
       if ((b = t.closest('[data-vclose]'))) { history.back(); return; }
       if ((b = t.closest('[data-fav]'))) { const id = b.dataset.fav; const on = !fav(id, S.me); setVal(id, 'fav', on); render(); if (S.open) renderSheet(true); toast(on ? 'In der engeren Auswahl' : 'Aus der Auswahl entfernt'); return; }
       if ((b = t.closest('[data-vis]'))) { const id = b.dataset.vis; const on = !vis(id, S.me); setVal(id, 'vis', on); render(); if (S.open) renderSheet(true); toast(on ? 'Zum Ansehen markiert' : 'Markierung entfernt'); return; }
+      if ((b = t.closest('[data-stufe]'))) {
+        const id = b.dataset.id || S.open, v = b.dataset.stufe, cur = stufe(id);
+        const nv = cur !== v ? v : (v === 'kreis' || v === 'raus' ? 'be' : '');
+        setVal(id, 'stufe', nv); render(); if (S.open) renderSheet(true); toast(nv ? 'Stufe: ' + SNAME[nv] : 'Stufe entfernt'); return;
+      }
+      if ((b = t.closest('[data-sel]'))) { S.sel = b.dataset.sel; LS.set('hz_sel', S.sel); render(); window.scrollTo(0, 0); return; }
       if ((b = t.closest('[data-focus]'))) { S.focus = b.dataset.focus; S.tab = 'karte'; window.scrollTo(0, 0); if (S.open) history.back(); else render(); return; }
       if ((b = t.closest('[data-route]'))) { S.map.route = b.dataset.route; LS.set('hz_map', S.map); render(); return; }
       if ((b = t.closest('[data-mcat]'))) { const c = b.dataset.mcat; S.map.cats = S.map.cats.includes(c) ? S.map.cats.filter(x => x !== c) : S.map.cats.concat(c); LS.set('hz_map', S.map); render(); return; }
@@ -632,7 +678,10 @@
       if ((b = t.closest('[data-cmp]'))) { S.cmp = b.dataset.cmp; render(); return; }
       if ((b = t.closest('[data-showout]'))) { S.showOut = !S.showOut; render(); return; }
     });
+    let ortT = null;
+    const saveOrt = (id, v) => { v = String(v).slice(0, 3000); if ((val(id, S.me, 'ort') || '') !== v) setVal(id, 'ort', v); };
     document.addEventListener('input', ev => {
+      if (ev.target.id === 'ort' && S.open) { const id = S.open, v = ev.target.value; clearTimeout(ortT); ortT = setTimeout(() => saveOrt(id, v), 900); }
       if (ev.target.id === 'q') { S.q = ev.target.value; const list = $('#list'); const L = filtered(); if (list) list.innerHTML = L.length ? L.map(card).join('') : '<div class="empty">Keine Location passt zu diesen Filtern.</div>'; }
     });
     document.addEventListener('change', ev => {
@@ -641,6 +690,7 @@
       if (id === 'sat') { S.sat = ev.target.value; render(); }
       if (id === 'bl') { S.bl = ev.target.value; render(); }
       if (id === 'mmax') { S.map.max = Number(ev.target.value); LS.set('hz_map', S.map); render(); }
+      if (id === 'ort' && S.open) { clearTimeout(ortT); saveOrt(S.open, ev.target.value); }
       if (id === 'txt' && S.open) { setVal(S.open, 'txt', ev.target.value.trim().slice(0, 1500)); }
     });
     window.addEventListener('popstate', () => {
